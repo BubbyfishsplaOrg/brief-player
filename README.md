@@ -41,4 +41,5 @@ a new one before the brief. The place is rounded to about a kilometer and stays 
 | `index.html`, `style.css`, `app.js` | The app |
 | `sw.js` | Opens the app from the copy on the phone, then updates that copy as a whole. A new version shows the next time you open the app |
 | `manifest*.webmanifest`, `icons/` | Home Screen install, one manifest per icon choice |
+| `sample/` | A made-up brief with audio, shown until a token is set |
 | `fonts/` | Atkinson Hyperlegible Next and Newsreader, kept here so they work offline (SIL Open Font License) |
