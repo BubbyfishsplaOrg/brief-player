@@ -4,7 +4,8 @@ A small web app (PWA) that plays the morning brief Claude writes. It holds **no 
 it downloads the newest brief and its audio from a separate **private** repo
 (`Bubbyfishspla/morning-brief` by default) with a read-only token that stays on your phone.
 
-- Natural Kokoro voice when the audio is ready, otherwise the iPhone's built-in voice.
+- Natural Kokoro voice when the audio is ready, otherwise the iPhone's built-in voice, at four speeds.
+  With sections in the brief, one tap jumps to Weather, School, Mail or News. Picks up where you stopped.
 - Keeps playing with the screen locked; lock-screen and CarPlay/headphone controls.
 - Read-along view that highlights the part being read; tap a part to jump to it.
 - Keeps the last brief on the phone, so it still plays with no signal. An old one says so, on the screen and out loud.
