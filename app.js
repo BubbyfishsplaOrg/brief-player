@@ -28,6 +28,8 @@ const $ = (id) => document.getElementById(id);
 const audio = $("audio");
 
 const store = {
+  get spot() { try { const s = JSON.parse(localStorage.getItem("spot")); return s && isFinite(s.lat) && isFinite(s.lon) ? s : null; } catch { return null; } },
+  set spot(v) { v ? localStorage.setItem("spot", JSON.stringify(v)) : localStorage.removeItem("spot"); },
   get repo() { return localStorage.getItem("repo") || DEFAULT_REPO; },
   set repo(v) { localStorage.setItem("repo", v); },
   get token() { return localStorage.getItem("token") || ""; },
@@ -54,6 +56,7 @@ const state = {
   apple: { index: 0, speaking: false, paused: false, utterance: null },
   pending: null, // {brief, timing, blob} that arrived while something was playing
   notice: null, // the spoken "This is Thursday's brief." before an old brief starts
+  alerts: { list: [], at: 0 }, // active weather alerts, and when they were checked
 };
 
 // ---------------------------------------------------------------- helpers
@@ -553,7 +556,7 @@ function speakFrom(index) {
     usePending();
     return;
   }
-  const old = index === 0 ? `${oldLine(state.brief)} ` : "";
+  const old = index === 0 ? `${firstWords()} ` : "";
   const u = new SpeechSynthesisUtterance((old + state.chunks[index].text).trim());
   const v = pickVoice();
   if (v) u.voice = v;
@@ -568,15 +571,104 @@ function speakFrom(index) {
   speechSynthesis.speak(u);
 }
 
-// ---------------------------------------------------------------- old brief, said out loud
+// ---------------------------------------------------------------- weather alerts, checked now
 
-// With your eyes on the road the line at the top doesn't help, so an old brief says so first.
-function sayOldFirst() {
+// The brief is written hours before you drive. This asks the National Weather Service directly,
+// each time the app opens and when Play is pressed. The place never leaves this phone except to them.
+const ALERTS_API = "https://api.weather.gov/alerts/active";
+const ALERTS_KEEP_MS = 5 * 60000;
+const SEVERITY = ["Extreme", "Severe", "Moderate", "Minor"];
+
+function untilText(iso) {
+  const end = iso ? new Date(iso) : null;
+  if (!end || isNaN(end)) return "";
+  const time = end.toLocaleTimeString("en-US", { hour: "numeric", ...(end.getMinutes() ? { minute: "2-digit" } : {}) });
+  const today = end.toDateString() === new Date().toDateString();
+  return ` until ${time}${today ? "" : ` ${end.toLocaleDateString("en-US", { weekday: "long" })}`}`;
+}
+
+async function checkAlerts() {
+  const spot = store.spot;
+  if (!spot || Date.now() - state.alerts.at < ALERTS_KEEP_MS) return;
+  state.alerts.at = Date.now();
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 6000);
+  try {
+    const res = await fetch(`${ALERTS_API}?point=${spot.lat},${spot.lon}`, { headers: { Accept: "application/geo+json" }, signal: stop.signal });
+    if (!res.ok) throw new Error(String(res.status));
+    const seen = new Set();
+    state.alerts.list = (await res.json()).features
+      .map((f) => f.properties)
+      .filter((p) => p && p.event && p.status === "Actual" && !(new Date(p.ends || p.expires) <= new Date()))
+      .sort((a, b) => (SEVERITY.indexOf(a.severity) + 9) % 9 - (SEVERITY.indexOf(b.severity) + 9) % 9)
+      .filter((p) => !seen.has(p.event) && seen.add(p.event))
+      .slice(0, 2)
+      .map((p) => ({ event: String(p.event), text: `${p.event}${untilText(p.ends || p.expires)}` }));
+  } catch {
+    state.alerts.at = 0; // try again next time; the brief itself doesn't need this
+  } finally {
+    clearTimeout(timer);
+  }
+  renderAlerts();
+}
+
+function renderAlerts() {
+  const box = $("alerts");
+  box.replaceChildren();
+  for (const a of state.alerts.list) {
+    const p = document.createElement("p");
+    p.textContent = a.text;
+    box.append(p);
+  }
+  box.hidden = !state.alerts.list.length;
+}
+
+// Only what today's brief doesn't already say.
+function alertLine() {
+  const told = daysOld(state.brief) ? "" : ((state.brief && state.brief.spoken) || "").toLowerCase();
+  const fresh = state.alerts.list.filter((a) => !told.includes(a.event.toLowerCase()));
+  return fresh.length ? `Weather alert: ${fresh.map((a) => a.text).join(", and ")}.` : "";
+}
+
+function firstWords() {
+  return [alertLine(), oldLine(state.brief)].filter(Boolean).join(" ");
+}
+
+function showSpot() {
+  $("spot-state").textContent = store.spot ? "Weather alerts are on for the place you picked." : "Weather alerts are off.";
+  $("spot-off").hidden = !store.spot;
+}
+
+$("spot-on").addEventListener("click", () => {
+  $("spot-state").textContent = "Asking the phone where you are…";
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => {
+      // Two decimals is about a kilometer: enough for a weather alert, and no more than that.
+      store.spot = { lat: Number(coords.latitude.toFixed(2)), lon: Number(coords.longitude.toFixed(2)) };
+      state.alerts.at = 0;
+      showSpot();
+      checkAlerts();
+    },
+    () => { $("spot-state").textContent = "The phone didn't share a place, so alerts stay as they were."; },
+    { maximumAge: 600000, timeout: 15000 },
+  );
+});
+$("spot-off").addEventListener("click", () => {
+  store.spot = null;
+  state.alerts = { list: [], at: 0 };
+  renderAlerts();
+  showSpot();
+});
+
+// ---------------------------------------------------------------- old brief or new alert, said out loud
+
+// With your eyes on the road the line at the top doesn't help, so these are said first.
+function sayFirst(words) {
   // The phone only lets sound start right after a tap. Starting the audio now, and holding it,
   // keeps it allowed to go on by itself when the notice is over.
   audio.play().catch(() => {});
   audio.pause();
-  const u = new SpeechSynthesisUtterance(oldLine(state.brief));
+  const u = new SpeechSynthesisUtterance(words);
   const v = pickVoice();
   if (v) u.voice = v;
   const go = () => {
@@ -585,7 +677,7 @@ function sayOldFirst() {
     clearTimeout(timer);
     startAudio();
   };
-  const timer = setTimeout(go, 5000); // the voice never came: read the brief anyway
+  const timer = setTimeout(go, 3000 + 90 * words.length); // the voice never came: read the brief anyway
   u.onend = go;
   u.onerror = go;
   state.notice = u;
@@ -628,7 +720,8 @@ function play() {
   if (!isPlaying()) usePending();
   if (state.mode === "natural") {
     const fromTheStart = audio.ended || audio.currentTime < 0.5;
-    if (fromTheStart && oldLine(state.brief) && "speechSynthesis" in window) sayOldFirst();
+    const words = fromTheStart ? firstWords() : "";
+    if (words && "speechSynthesis" in window) sayFirst(words);
     else startAudio();
   } else if (state.mode === "apple") {
     const a = state.apple;
@@ -805,6 +898,7 @@ function openSettings() {
   $("token").value = store.token;
   $("rate").value = store.rate;
   renderIconGrid();
+  showSpot();
   $("settings-result").textContent = store.token ? "" : "Paste your read-only GitHub token to load your brief.";
   if (!$("settings").open) $("settings").showModal();
 }
@@ -858,8 +952,10 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     $("greeting").textContent = timeOfDay();
     if (!isPlaying()) { state.rechecks = 0; load({ quiet: true }); }
+    checkAlerts();
   }
 });
 if ("speechSynthesis" in window) speechSynthesis.getVoices();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 load();
+checkAlerts();

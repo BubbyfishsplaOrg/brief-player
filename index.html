@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com https://api.weather.gov; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#12143a">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -36,6 +36,7 @@
   </header>
 
   <main id="app">
+    <div class="alerts" id="alerts" role="alert" hidden></div>
     <p class="status" id="status" role="status"></p>
     <button type="button" class="btn fix" id="fix-token" hidden>Open Settings</button>
 
@@ -89,6 +90,15 @@
       <label>iPhone voice speed (only used while the natural voice isn't ready, on top of the speed button)
         <input id="rate" type="range" min="0.8" max="1.4" step="0.05">
       </label>
+      <fieldset class="spot">
+        <legend>Weather alerts</legend>
+        <p class="hint">Asks the National Weather Service when you open the app, and says a new alert before the brief. Your place is rounded to about a kilometer and stays on this phone.</p>
+        <p class="result" id="spot-state" role="status"></p>
+        <div class="row">
+          <button type="button" class="btn" id="spot-on">Use where I am now</button>
+          <button type="button" class="btn danger" id="spot-off">Turn off</button>
+        </div>
+      </fieldset>
       <fieldset class="icons">
         <legend>App icon</legend>
         <div class="icon-grid" id="icon-grid"></div>

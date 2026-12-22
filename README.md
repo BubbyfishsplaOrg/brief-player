@@ -28,6 +28,12 @@ it downloads the newest brief and its audio from a separate **private** repo
 5. Open **Brief from the Home Screen** (not in Safari; the two keep separate storage), paste the
    token in Settings, tap **Save**.
 
+## Weather alerts
+
+Off until you turn them on in Settings › Weather alerts › Use where I am now. The player then asks
+the National Weather Service for active alerts each time it opens, shows them at the top, and says
+a new one before the brief. The place is rounded to about a kilometer and stays on the phone.
+
 ## Files
 
 | File | What |
