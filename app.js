@@ -139,11 +139,8 @@ async function loadCopy(name, kind) {
 // ---------------------------------------------------------------- loading
 
 async function load({ quiet = false } = {}) {
-  if (!store.token) {
-    showEmpty();
-    openSettings();
-    return;
-  }
+  if (!store.token) return showSample();
+  $("welcome").hidden = true;
   $("refresh").classList.add("spin");
   if (!quiet) setStatus("Checking for your brief…");
   let brief, timing = null, blob = null, offline = false;
@@ -546,6 +543,36 @@ function renderIconGrid() {
     : "Pick an icon here, then tap Share › Add to Home Screen.";
 }
 
+// ---------------------------------------------------------------- sample
+
+$("start-setup").addEventListener("click", openSettings);
+
+// Before it is set up, the player shows what it does with a made-up brief.
+async function showSample() {
+  $("welcome").hidden = false;
+  if (state.brief) return;
+  try {
+    if (!window.SAMPLE) {
+      await new Promise((done, failed) => {
+        const s = document.createElement("script");
+        s.src = "sample/sample.js";
+        s.onload = done;
+        s.onerror = failed;
+        document.head.append(s);
+      });
+    }
+    const { brief, timing } = window.SAMPLE;
+    const d = new Date();
+    const today = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+    state.audioUrl = "sample/brief.mp3";
+    audio.src = state.audioUrl;
+    audio.load();
+    show({ ...brief, date: today }, timing, null, false);
+  } catch {
+    showEmpty();
+  }
+}
+
 // ---------------------------------------------------------------- settings
 
 function openSettings() {
@@ -566,7 +593,9 @@ $("forget").addEventListener("click", async () => {
   stopAll();
   state.brief = null;
   state.timing = null;
+  state.audioUrl = null;
   showEmpty();
+  showSample();
   $("settings-result").textContent = "Token and saved brief removed from this phone.";
 });
 $("settings-form").addEventListener("submit", async (ev) => {

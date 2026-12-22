@@ -144,6 +144,13 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
 #reading p.now::before { background: var(--sun); }
 #reading p.done { color: var(--faint); }
 
+/* Only before the player is set up. */
+.welcome { margin: 0 0 32px; padding: 20px 22px 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--deck); }
+.welcome h2 { margin: 0 0 6px; font-family: var(--read); font-weight: 500; font-size: 1.6rem; line-height: 1.2; }
+.welcome p { margin: 0 0 12px; color: var(--muted); }
+.welcome ol { margin: 0 0 20px; padding-left: 24px; }
+.welcome li { margin: 0 0 8px; }
+
 /* The written brief, for a glance at a red light's worth of time. */
 .written { border-top: 1px solid var(--line); }
 .section { padding: 22px 0 6px; border-bottom: 1px solid var(--line); }
