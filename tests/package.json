@@ -1,0 +1,8 @@
+{
+  "name": "brief-player-tests",
+  "private": true,
+  "description": "Only for the tests. The player itself has no dependencies and no build step.",
+  "type": "module",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "jsdom": "31.3.0" }
+}

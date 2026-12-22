@@ -7,7 +7,7 @@ it downloads the newest brief and its audio from a separate **private** repo
 - Natural Kokoro voice when the audio is ready, otherwise the iPhone's built-in voice.
 - Keeps playing with the screen locked; lock-screen and CarPlay/headphone controls.
 - Read-along view that highlights the part being read; tap a part to jump to it.
-- Keeps the last brief on the phone, so it still plays with no signal.
+- Keeps the last brief on the phone, so it still plays with no signal. An old one says so, on the screen and out loud.
 - Seven app icons to pick from (Settings › App icon). iOS copies the icon when you add the app,
   so to change it later, pick the new one in Safari, then remove and re-add the app.
 

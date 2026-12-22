@@ -127,6 +127,7 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
 .status { min-height: 1.5em; margin: 0 0 18px; font-size: 16px; color: var(--muted); }
 .status:empty { margin-bottom: 6px; }
 .status.warn { color: var(--sun-text); }
+.fix { margin: -6px 0 22px; }
 
 /* Read-along: the part being spoken is large and fully lit, the rest steps back. */
 .prompter { margin: 0 0 40px; }
