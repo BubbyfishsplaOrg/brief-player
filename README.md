@@ -10,6 +10,8 @@ it downloads the newest brief and its audio from a separate **private** repo
 - Keeps the last brief on the phone, so it still plays with no signal.
 - Seven app icons to pick from (Settings › App icon). iOS copies the icon when you add the app,
   so to change it later, pick the new one in Safari, then remove and re-add the app.
+- Works with VoiceOver, Switch Control and a keyboard, and follows the iPhone's text size, contrast,
+  transparency and motion settings.
 
 ## Set up on iPhone (once)
 

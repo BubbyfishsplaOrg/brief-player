@@ -1,0 +1,27 @@
+# Opens the player in a pretend browser and presses its buttons. Runs on every pull request.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run the tests
+        working-directory: tests
+        run: |
+          # The newest Node that is already on the machine, so nothing else has to be trusted.
+          PATH="$(ls -d "$RUNNER_TOOL_CACHE"/node/2[24].*/x64/bin | sort -V | tail -n 1):$PATH"
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test

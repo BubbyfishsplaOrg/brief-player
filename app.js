@@ -292,16 +292,26 @@ function renderSections(sections) {
   }
 }
 
+// While you scroll around yourself, the page doesn't pull you back to the part being read.
+const HANDS_OFF_MS = 6000;
+let lastTouch = 0;
+for (const type of ["touchmove", "wheel"]) window.addEventListener(type, () => { lastTouch = Date.now(); }, { passive: true });
+
 function renderReading() {
   const box = $("reading");
   box.replaceChildren();
   state.chunks.forEach((c, i) => {
+    // A real button inside each paragraph, so VoiceOver, Switch Control and a keyboard can use it.
     const p = document.createElement("p");
-    p.textContent = c.text;
-    p.addEventListener("click", () => jumpTo(i, true));
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = c.text;
+    b.addEventListener("click", () => jumpTo(i, true));
+    p.append(b);
     box.append(p);
   });
   $("reading-card").hidden = state.chunks.length === 0;
+  updateSeek();
 }
 
 function highlight(i) {
@@ -315,8 +325,10 @@ function highlight(i) {
   for (let k = 0; k < ps.length; k++) {
     ps[k].classList.toggle("now", k === i);
     ps[k].classList.toggle("done", k < i);
+    if (k === i) ps[k].firstChild.setAttribute("aria-current", "true");
+    else ps[k].firstChild.removeAttribute("aria-current");
   }
-  if (i >= 0 && ps[i] && document.visibilityState === "visible") {
+  if (i >= 0 && ps[i] && document.visibilityState === "visible" && Date.now() - lastTouch > HANDS_OFF_MS) {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     ps[i].scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
   }
@@ -482,6 +494,39 @@ $("bar").addEventListener("pointerdown", (ev) => {
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
 });
+
+// The same bar for VoiceOver (swipe up or down) and the keyboard (arrow keys): an invisible slider
+// on top of it that says the time.
+const seek = document.createElement("input");
+Object.assign(seek, { type: "range", id: "seek", className: "seek", min: "0", max: "100", step: "1", value: "0" });
+seek.setAttribute("aria-label", "Position in the brief");
+$("bar").append(seek);
+
+function updateSeek() {
+  const d = state.mode === "natural" ? (state.timing && state.timing.duration) || audio.duration || 0 : 0;
+  seek.disabled = !d;
+  if (!d) return;
+  seek.max = String(Math.floor(d));
+  seek.value = String(Math.floor(audio.currentTime));
+  seek.setAttribute("aria-valuetext", `${spokenTime(audio.currentTime)} of ${spokenTime(d)}`);
+}
+
+function spokenTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const part = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return [m && part(m, "minute"), (s || !m) && part(s, "second")].filter(Boolean).join(" ");
+}
+
+seek.addEventListener("input", () => { audio.currentTime = Number(seek.value); updateSeek(); });
+for (const type of ["timeupdate", "loadedmetadata", "emptied", "seeked"]) audio.addEventListener(type, updateSeek);
+updateSeek();
+
+// The controls grow with your text size, and the page keeps clear of them.
+const deck = document.querySelector(".deck");
+if ("ResizeObserver" in window) {
+  new ResizeObserver(() => document.documentElement.style.setProperty("--deck-h", `${deck.offsetHeight}px`)).observe(deck);
+}
 
 // Lock screen, Control Center, CarPlay and headphone buttons.
 function updateMediaSession() {

@@ -74,10 +74,16 @@ body.day   { --sky-1: rgba(120, 170, 255, 0.22); --sky-2: rgba(255, 191, 158, 0.
 body.dusk  { --sky-1: rgba(255, 120, 140, 0.2);  --sky-2: rgba(160, 110, 240, 0.18); }
 body.night { --sky-1: rgba(110, 100, 255, 0.16); --sky-2: rgba(70, 80, 190, 0.12); }
 
+/* Every size below is in rem, and 1rem is the reading size you picked in the iPhone's settings. */
+html { font-size: 106.25%; } /* 17px */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  html { font: -apple-system-body; }
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--ink); color: var(--text); }
 body {
-  font: 17px/1.5 var(--ui);
+  font: 1rem/1.5 var(--ui);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   min-height: 100vh;
@@ -103,13 +109,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex; justify-content: space-between; align-items: flex-start; gap: 14px;
   padding-top: calc(env(safe-area-inset-top) + 22px);
 }
-.greeting { margin: 0; font-size: 17px; color: var(--muted); }
+.greeting { margin: 0; font-size: 1rem; color: var(--muted); }
 h1 {
   margin: 2px 0 2px; font-family: var(--read); font-weight: 500;
-  font-size: clamp(32px, 9vw, 44px); line-height: 1.08; letter-spacing: -0.01em;
+  font-size: clamp(1.882rem, 9vw, 2.588rem); line-height: 1.08; letter-spacing: -0.01em;
   text-wrap: balance;
 }
-.date { margin: 6px 0 0; font-size: 17px; font-weight: 700; color: var(--sun-text); }
+.date { margin: 6px 0 0; font-size: 1rem; font-weight: 700; color: var(--sun-text); }
 .date:empty { display: none; }
 .top-buttons { display: flex; gap: 10px; padding-top: 2px; }
 .icon-btn {
@@ -124,7 +130,7 @@ h1 {
 
 main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-inset-bottom) + 32px); }
 
-.status { min-height: 1.5em; margin: 0 0 18px; font-size: 16px; color: var(--muted); }
+.status { min-height: 1.5em; margin: 0 0 18px; font-size: 0.941rem; color: var(--muted); }
 .status:empty { margin-bottom: 6px; }
 .status.warn { color: var(--sun-text); }
 
@@ -132,9 +138,13 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
 .prompter { margin: 0 0 40px; }
 #reading p {
   position: relative; margin: 0 -14px; padding: 10px 14px 10px 18px; border-radius: 14px;
-  font-family: var(--read); font-size: 21px; line-height: 1.55; color: var(--muted);
+  font-family: var(--read); font-size: 1.235rem; line-height: 1.55; color: var(--muted);
   cursor: pointer; transition: color 0.25s, background-color 0.25s;
   scroll-margin-bottom: calc(var(--deck-h) + 24px);
+}
+#reading button {
+  display: block; width: 100%; border: 0; padding: 0; background: none; color: inherit; font: inherit;
+  text-align: left; -webkit-user-select: text; user-select: text;
 }
 #reading p::before {
   content: ""; position: absolute; left: 4px; top: 14px; bottom: 14px; width: 4px; border-radius: 2px;
@@ -147,9 +157,9 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
 /* The written brief, for a glance at a red light's worth of time. */
 .written { border-top: 1px solid var(--line); }
 .section { padding: 22px 0 6px; border-bottom: 1px solid var(--line); }
-.section h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; font-weight: 700; }
+.section h2 { margin: 0 0 8px; font-size: 1.176rem; line-height: 1.3; font-weight: 700; }
 .section ul { margin: 0 0 16px; padding: 0; list-style: none; }
-.section li { position: relative; margin: 0 0 10px; padding-left: 20px; font-size: 17px; line-height: 1.5; }
+.section li { position: relative; margin: 0 0 10px; padding-left: 20px; font-size: 1rem; line-height: 1.5; }
 .section li::before {
   content: ""; position: absolute; left: 2px; top: 0.62em; width: 7px; height: 7px; border-radius: 50%; background: var(--sun);
 }
@@ -173,12 +183,15 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
   content: ""; position: absolute; right: -9px; top: 50%; width: 18px; height: 18px; margin-top: -9px;
   border-radius: 50%; background: var(--fill); box-shadow: 0 0 0 4px var(--deck);
 }
+/* Sits on the bar for VoiceOver and the keyboard. Fingers go through it to the bar. */
+.seek { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.bar:has(.seek:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
 /* The iPhone voice can't seek by time, so the bar shows no handle then. */
 .deck:has(#total:empty) .bar { cursor: default; }
 .deck:has(#total:empty) .fill::after { display: none; }
 .times {
   display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-top: -2px;
-  font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums;
+  font-size: 0.882rem; color: var(--muted); font-variant-numeric: tabular-nums;
 }
 #total { text-align: right; }
 #voice-label { color: var(--muted); }
@@ -218,28 +231,28 @@ dialog {
 }
 @media (min-width: 640px) { dialog { margin: auto; border-radius: 26px; } }
 dialog::backdrop { background: rgba(8, 9, 30, 0.6); }
-dialog h2 { margin: 0 0 18px; font-family: var(--read); font-weight: 500; font-size: 30px; line-height: 1.1; }
-dialog label { display: block; margin-bottom: 16px; font-size: 16px; font-weight: 700; }
+dialog h2 { margin: 0 0 18px; font-family: var(--read); font-weight: 500; font-size: 1.765rem; line-height: 1.1; }
+dialog label { display: block; margin-bottom: 16px; font-size: 0.941rem; font-weight: 700; }
 dialog input:not([type=range]) {
   display: block; width: 100%; margin-top: 8px; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line);
-  background: var(--raised); color: var(--text); font: 17px var(--ui);
+  background: var(--raised); color: var(--text); font: 1rem var(--ui);
 }
 dialog input[type=range] { width: 100%; margin-top: 12px; accent-color: var(--sun); }
-.hint { margin: -6px 0 18px; font-size: 15px; line-height: 1.45; color: var(--muted); }
-.result { min-height: 1.45em; margin: 0 0 14px; font-size: 15px; font-weight: 700; color: var(--sun-text); }
+.hint { margin: -6px 0 18px; font-size: 0.882rem; line-height: 1.45; color: var(--muted); }
+.result { min-height: 1.45em; margin: 0 0 14px; font-size: 0.882rem; font-weight: 700; color: var(--sun-text); }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .spacer { flex: 1; }
 .btn {
   min-height: 48px; border: 0; border-radius: 999px; padding: 10px 20px; background: var(--raised);
-  font-size: 16px; font-weight: 700;
+  font-size: 0.941rem; font-weight: 700;
 }
 .btn.strong { background: var(--sun); color: var(--sun-ink); }
 .btn.danger { background: transparent; color: var(--danger); padding-left: 4px; padding-right: 4px; }
 
 fieldset.icons { border: 0; margin: 4px 0 16px; padding: 0; }
-fieldset.icons legend { padding: 0; margin-bottom: 10px; font-size: 16px; font-weight: 700; }
+fieldset.icons legend { padding: 0; margin-bottom: 10px; font-size: 0.941rem; font-weight: 700; }
 .icon-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.icon-choice { border: 0; background: none; padding: 0; text-align: center; font-size: 14px; color: var(--muted); }
+.icon-choice { border: 0; background: none; padding: 0; text-align: center; font-size: 0.824rem; color: var(--muted); }
 .icon-choice img {
   display: block; width: 100%; aspect-ratio: 1; border-radius: 22%;
   outline: 3px solid transparent; outline-offset: 3px; transition: outline-color 0.15s;
@@ -254,7 +267,7 @@ fieldset.icons .hint { margin: 12px 0 0; }
 @media (max-width: 360px) {
   .key { width: 52px; height: 52px; }
   .play { width: 78px; height: 78px; }
-  #reading p { font-size: 19px; }
+  #reading p { font-size: 1.118rem; }
 }
 /* Phone turned sideways: a slimmer deck so the read-along keeps some room. */
 @media (max-height: 500px) {
@@ -264,6 +277,16 @@ fieldset.icons .hint { margin: 12px 0 0; }
   .key { width: 52px; height: 52px; }
   .play { width: 64px; height: 64px; }
   .play svg { width: 30px; height: 30px; }
+}
+/* The iPhone's Increase Contrast and Reduce Transparency settings. */
+@media (prefers-contrast: more) {
+  :root { --muted: var(--text); --faint: var(--text); --line: currentColor; }
+  #reading p.now { outline: 2px solid var(--sun-text); }
+  .icon-btn { background: var(--deck); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sky { display: none; }
+  .icon-btn { background: var(--deck); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
