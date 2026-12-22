@@ -152,7 +152,7 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
 }
 #reading button {
   display: block; width: 100%; border: 0; padding: 0; background: none; color: inherit; font: inherit;
-  text-align: left; -webkit-user-select: text; user-select: text;
+  text-align: left; white-space: normal; -webkit-user-select: text; user-select: text;
 }
 #reading p::before {
   content: ""; position: absolute; left: 4px; top: 14px; bottom: 14px; width: 4px; border-radius: 2px;
