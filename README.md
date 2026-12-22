@@ -19,7 +19,7 @@ it downloads the newest brief and its audio from a separate **private** repo
 1. In this repo on GitHub: **Settings › General › Danger Zone › Change visibility › Public**.
    This repo is only the app's code; your briefs stay in the private repo.
 2. **Settings › Pages**: Source **Deploy from a branch**, branch **main**, folder **/ (root)**, **Save**.
-   After a minute the app is at <https://bubbyfishspla.github.io/brief-player/>.
+   After a minute the app is at <https://bubbyfishsplaorg.github.io/brief-player/>.
 3. Make a token at GitHub **Settings › Developer settings › Personal access tokens ›
    Fine-grained tokens › Generate new token**: Repository access **Only select repositories ›
    morning-brief**; Permissions **Contents: Read-only**; pick an expiration.
@@ -39,6 +39,6 @@ a new one before the brief. The place is rounded to about a kilometer and stays 
 | File | What |
 |---|---|
 | `index.html`, `style.css`, `app.js` | The app |
-| `sw.js` | Keeps the app working offline |
+| `sw.js` | Opens the app from the copy on the phone, then updates that copy as a whole. A new version shows the next time you open the app |
 | `manifest*.webmanifest`, `icons/` | Home Screen install, one manifest per icon choice |
 | `fonts/` | Atkinson Hyperlegible Next and Newsreader, kept here so they work offline (SIL Open Font License) |
