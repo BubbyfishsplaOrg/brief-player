@@ -485,6 +485,25 @@ $("bar").addEventListener("pointerdown", (ev) => {
   window.addEventListener("pointerup", up);
 });
 
+// Lock screen, Control Center, CarPlay and headphone buttons.
+function updateMediaSession() {
+  if (!("mediaSession" in navigator) || !state.brief) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: state.brief.title || "Morning brief",
+    artist: "Morning Brief",
+    album: $("subtitle").textContent,
+    artwork: [{ src: `icons/${store.icon}-512.png`, sizes: "512x512", type: "image/png" }],
+  });
+  const set = (action, fn) => { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} };
+  set("play", play);
+  set("pause", pause);
+  set("seekbackward", () => seekBy(-15));
+  set("seekforward", () => seekBy(15));
+  set("previoustrack", () => jumpTo(currentIndex() - 1, true));
+  set("nexttrack", () => jumpTo(currentIndex() + 1, true));
+  set("seekto", (d) => { if (state.mode === "natural" && d.seekTime != null) audio.currentTime = d.seekTime; });
+}
+
 // ---------------------------------------------------------------- car mode
 // For a phone in a holder: three buttons you can hit without aiming, and nothing to read. The
 // screen stays on while it's open. The car's own buttons do the same through the lock screen controls.
@@ -512,25 +531,6 @@ $("car-play").addEventListener("click", toggle);
 $("car-again").addEventListener("click", sayAgain);
 $("car-next").addEventListener("click", () => $("next").click());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && $("car").open) stayAwake(true); });
-
-// Lock screen, Control Center, CarPlay and headphone buttons.
-function updateMediaSession() {
-  if (!("mediaSession" in navigator) || !state.brief) return;
-  navigator.mediaSession.metadata = new MediaMetadata({
-    title: state.brief.title || "Morning brief",
-    artist: "Morning Brief",
-    album: $("subtitle").textContent,
-    artwork: [{ src: `icons/${store.icon}-512.png`, sizes: "512x512", type: "image/png" }],
-  });
-  const set = (action, fn) => { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} };
-  set("play", play);
-  set("pause", pause);
-  set("seekbackward", () => seekBy(-15));
-  set("seekforward", () => seekBy(15));
-  set("previoustrack", () => jumpTo(currentIndex() - 1, true));
-  set("nexttrack", () => jumpTo(currentIndex() + 1, true));
-  set("seekto", (d) => { if (state.mode === "natural" && d.seekTime != null) audio.currentTime = d.seekTime; });
-}
 
 // ---------------------------------------------------------------- app icon
 // iOS copies the icon when the app is added to the Home Screen, so a pick made in Safari before
