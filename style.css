@@ -252,6 +252,24 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
 .play:active { transform: scale(0.95); }
 .play:disabled { background: var(--raised); color: var(--faint); box-shadow: none; cursor: default; }
 
+/* ------------------------------------------------------------ car mode */
+
+.open-car { display: block; margin: 0 0 18px; }
+.car[open] {
+  width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; background: #000;
+  padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);
+  display: grid; gap: 14px; grid-template: auto minmax(0, 5fr) minmax(0, 3fr) / 1fr 1fr;
+}
+.car .btn { grid-column: 1 / -1; justify-self: end; min-height: 56px; padding: 0 24px; }
+.car .car-play { grid-column: 1 / -1; width: auto; height: auto; border-radius: 44px; box-shadow: none; }
+.car .car-play svg { width: min(52vw, 34vh); height: min(52vw, 34vh); }
+.car-key { border: 0; border-radius: 36px; background: var(--raised); color: var(--text); font-size: clamp(1.5rem, 8vw, 2.6rem); font-weight: 700; line-height: 1.1; }
+.car-key:active { background: var(--sun); color: var(--sun-ink); }
+@media (orientation: landscape) {
+  .car[open] { grid-template: auto minmax(0, 1fr) / 1.3fr 1fr 1fr; }
+  .car .car-play { grid-column: 1; }
+}
+
 /* ------------------------------------------------------------ settings sheet */
 
 dialog {

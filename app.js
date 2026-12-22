@@ -504,8 +504,10 @@ function highlight(i) {
 }
 
 function setPlayingUi(playing) {
-  $("play").classList.toggle("playing", playing);
-  $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+  for (const b of [$("play"), $("car-play")]) {
+    b.classList.toggle("playing", playing);
+    b.setAttribute("aria-label", playing ? "Pause" : "Play");
+  }
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
 }
 
@@ -843,6 +845,34 @@ function updateMediaSession() {
   set("nexttrack", () => skip(1));
   set("seekto", (d) => { if (state.mode === "natural" && d.seekTime != null) audio.currentTime = d.seekTime; });
 }
+
+// ---------------------------------------------------------------- car mode
+// For a phone in a holder: three buttons you can hit without aiming, and nothing to read. The
+// screen stays on while it's open. The car's own buttons do the same through the lock screen controls.
+
+let awake = null;
+async function stayAwake(on) {
+  try {
+    if (!on) { await awake?.release(); awake = null; }
+    else if (navigator.wakeLock && (!awake || awake.released)) awake = await navigator.wakeLock.request("screen");
+    if (awake && !$("car").open) { await awake.release(); awake = null; } // closed while the phone was answering
+  } catch { /* the phone said no, for example in Low Power Mode */ }
+}
+
+// Goes back to the start of what is being said, or one further when that has only just begun.
+function sayAgain() {
+  const i = currentIndex();
+  const justBegun = state.mode === "natural" && state.chunks[i] && audio.currentTime - state.chunks[i].start < 2;
+  jumpTo(justBegun ? i - 1 : i, true);
+}
+
+$("open-car").addEventListener("click", () => { $("car").showModal(); stayAwake(true); });
+$("car-close").addEventListener("click", () => $("car").close());
+$("car").addEventListener("close", () => stayAwake(false));
+$("car-play").addEventListener("click", toggle);
+$("car-again").addEventListener("click", sayAgain);
+$("car-next").addEventListener("click", () => $("next").click());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && $("car").open) stayAwake(true); });
 
 // ---------------------------------------------------------------- app icon
 // iOS copies the icon when the app is added to the Home Screen, so a pick made in Safari before
