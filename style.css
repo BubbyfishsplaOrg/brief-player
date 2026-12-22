@@ -47,7 +47,7 @@
   --ui: "Atkinson Hyperlegible Next", -apple-system, system-ui, sans-serif;
   --read: "Newsreader", "Iowan Old Style", Georgia, serif;
 
-  --deck-h: 196px;
+  --deck-h: 248px;
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -164,6 +164,22 @@ main { padding-top: 18px; padding-bottom: calc(var(--deck-h) + env(safe-area-ins
   box-shadow: 0 -18px 40px -24px rgba(0, 0, 0, 0.55);
 }
 
+/* Speed, then a button for each section. The row scrolls sideways when it's full. */
+.jump { display: flex; align-items: center; gap: 8px; height: 52px; }
+.parts {
+  display: flex; gap: 8px; margin: 0; padding: 4px; list-style: none;
+  overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.parts::-webkit-scrollbar { display: none; }
+.chip {
+  flex: none; min-width: 52px; height: 44px; padding: 0 16px; border: 0; border-radius: 22px;
+  background: var(--raised); font-size: max(16px, 0.94rem); font-weight: 700; white-space: nowrap;
+}
+.chip.speed { font-variant-numeric: tabular-nums; }
+.chip[aria-current] { background: var(--sun); color: var(--sun-ink); }
+.ticks { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.ticks i { position: absolute; top: 50%; width: 3px; height: 8px; margin: -4px 0 0 -1px; background: var(--deck); }
+
 .bar { position: relative; height: 36px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
 .bar::after {
   content: ""; position: absolute; left: 0; right: 0; height: 8px; border-radius: 4px; background: var(--raised);
@@ -258,7 +274,8 @@ fieldset.icons .hint { margin: 12px 0 0; }
 }
 /* Phone turned sideways: a slimmer deck so the read-along keeps some room. */
 @media (max-height: 500px) {
-  :root { --deck-h: 132px; }
+  :root { --deck-h: 176px; }
+  .jump { height: 46px; }
   .bar { height: 28px; }
   .keys { margin-top: 2px; }
   .key { width: 52px; height: 52px; }
