@@ -8,6 +8,8 @@ const DEFAULT_REPO = "Bubbyfishspla/morning-brief";
 const DATA_CACHE = "brief-data-v1";
 const RECHECK_MS = 30000;
 const RECHECK_LIMIT = 20; // about 10 minutes of waiting for the audio
+const WAIT_TEXT_MS = 8000; // weak signal: give up and use the saved copy
+const WAIT_AUDIO_MS = 25000;
 const CHUNK_CHARS = 220; // must match tts/make_audio.py in the brief repo
 
 const ICONS = [
@@ -44,6 +46,8 @@ const state = {
   rechecks: 0,
   recheckTimer: null,
   apple: { index: 0, speaking: false, paused: false, utterance: null },
+  pending: null, // {brief, timing, blob} that arrived while something was playing
+  notice: null, // the spoken "This is Thursday's brief." before an old brief starts
 };
 
 // ---------------------------------------------------------------- helpers
@@ -59,6 +63,25 @@ function fmt(sec) {
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+// How many days old a brief is, by the phone's own calendar. 0 for today, unknown and future dates.
+function daysOld(brief) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((brief && brief.date) || "");
+  if (!m) return 0;
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((today - Date.UTC(+m[1], m[2] - 1, +m[3])) / 86400000));
+}
+
+// "This is Thursday's brief." or "" when it's today's.
+function oldLine(brief) {
+  const days = daysOld(brief);
+  if (!days) return "";
+  const date = new Date(`${brief.date}T12:00:00`);
+  return days < 7
+    ? `This is ${date.toLocaleDateString("en-US", { weekday: "long" })}'s brief.`
+    : `This brief is from ${date.toLocaleDateString("en-US", { month: "long", day: "numeric" })}.`;
 }
 
 function timeOfDay() {
@@ -106,18 +129,25 @@ class HttpError extends Error {
 
 async function ghFile(path, kind) {
   const url = `${API}/repos/${store.repo}/contents/${path}?ref=main`;
-  const res = await fetch(url, {
-    cache: "no-store",
-    headers: {
-      Authorization: `Bearer ${store.token}`,
-      Accept: "application/vnd.github.raw+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
-  });
-  if (!res.ok) throw new HttpError(res.status, `GitHub answered ${res.status} for ${path}`);
-  if (kind === "json") return res.json();
-  // GitHub labels raw files with its own media type; Safari needs to be told this is an mp3.
-  return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), kind === "json" ? WAIT_TEXT_MS : WAIT_AUDIO_MS);
+  try {
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: stop.signal,
+      headers: {
+        Authorization: `Bearer ${store.token}`,
+        Accept: "application/vnd.github.raw+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!res.ok) throw new HttpError(res.status, `GitHub answered ${res.status} for ${path}`);
+    if (kind === "json") return await res.json();
+    // GitHub labels raw files with its own media type; Safari needs to be told this is an mp3.
+    return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function saveCopy(name, body, type) {
@@ -136,6 +166,16 @@ async function loadCopy(name, kind) {
   } catch { return null; }
 }
 
+async function savedBrief() {
+  const brief = await loadCopy("latest.json", "json");
+  if (!brief) return null;
+  let timing = await loadCopy("latest.timing.json", "json");
+  let blob = null;
+  if (timing && timing.brief_id === (await briefId(brief.spoken || ""))) blob = await loadCopy("latest.mp3", "blob");
+  if (!blob) timing = null;
+  return { brief, timing, blob };
+}
+
 // ---------------------------------------------------------------- loading
 
 async function load({ quiet = false } = {}) {
@@ -145,8 +185,17 @@ async function load({ quiet = false } = {}) {
     return;
   }
   $("refresh").classList.add("spin");
-  if (!quiet) setStatus("Checking for your brief…");
-  let brief, timing = null, blob = null, offline = false;
+  if (!state.brief) {
+    // Show the saved copy right away, so weak signal never means an empty screen.
+    const saved = await savedBrief();
+    if (saved && !state.brief) {
+      show(saved.brief, saved.timing, saved.blob, "");
+      // An old one waits for the check, or a quick tap on Play would start last week's news.
+      if (daysOld(saved.brief)) $("play").disabled = true;
+    }
+  }
+  if (!quiet) setStatus(state.brief ? "Checking for a newer brief…" : "Checking for your brief…");
+  let brief, timing = null, blob = null, trouble = "";
   try {
     brief = await ghFile("briefs/latest.json", "json");
     try {
@@ -156,7 +205,14 @@ async function load({ quiet = false } = {}) {
     }
     if (timing && timing.brief_id === (await briefId(brief.spoken || ""))) {
       const same = state.timing && state.timing.brief_id === timing.brief_id && state.audioUrl;
-      if (!same) blob = await ghFile("briefs/latest.mp3", "blob");
+      if (!same) {
+        try {
+          blob = await ghFile("briefs/latest.mp3", "blob");
+        } catch (e) {
+          if (e instanceof HttpError && e.status !== 404) throw e;
+          timing = null; // the words made it but the audio didn't: today's brief in the iPhone voice beats an old one
+        }
+      }
     } else {
       timing = null;
     }
@@ -166,32 +222,36 @@ async function load({ quiet = false } = {}) {
       await saveCopy("latest.mp3", blob, "audio/mpeg");
     }
   } catch (e) {
-    const copy = await loadCopy("latest.json", "json");
-    if (e instanceof HttpError && (e.status === 401 || e.status === 403 || e.status === 404) && !copy) {
+    const status = e instanceof HttpError ? e.status : 0;
+    trouble = status === 401 ? "token" : status === 403 || status === 404 ? "access" : "offline";
+    const saved = await savedBrief();
+    if (!saved) {
       $("refresh").classList.remove("spin");
-      setStatus(e.status === 401
-        ? "GitHub didn't accept the token. Open Settings and paste a new one."
-        : "The token can't open the brief repository. In Settings, check which repository the token can read.", true);
       showEmpty();
+      tell(trouble);
       return;
     }
-    if (!copy) {
-      $("refresh").classList.remove("spin");
-      setStatus("Can't reach GitHub right now, and there's no saved brief yet.", true);
-      showEmpty();
-      return;
-    }
-    offline = true;
-    brief = copy;
-    const savedTiming = await loadCopy("latest.timing.json", "json");
-    if (savedTiming && savedTiming.brief_id === (await briefId(brief.spoken || ""))) {
-      timing = savedTiming;
-      blob = await loadCopy("latest.mp3", "blob");
-      if (!blob) timing = null;
-    }
+    ({ brief, timing, blob } = saved);
   }
   $("refresh").classList.remove("spin");
-  show(brief, timing, blob, offline);
+  show(brief, timing, blob, trouble);
+  $("play").disabled = state.mode === "none";
+}
+
+// What the line at the top says: what went wrong, whether this brief is old, and the voice.
+function tell(trouble) {
+  const old = oldLine(state.brief);
+  const say = {
+    token: "GitHub no longer accepts your token. It has probably expired. Paste a new one in Settings.",
+    access: "Your token can't open the brief repository. In Settings, check which repository it can read.",
+    offline: state.brief ? "Can't reach GitHub right now." : "Can't reach GitHub right now, and there's no saved brief yet.",
+  }[trouble] || "";
+  const which = !state.brief ? ""
+    : old ? `${old}${trouble ? "" : [0, 6].includes(new Date().getDay()) ? " It's the newest one." : " Today's isn't here yet."}`
+    : trouble ? "Today's brief is saved on this phone." : "";
+  $("fix-token").hidden = trouble !== "token" && trouble !== "access";
+  setStatus([say, which, trouble || old ? "" : statusLine()].filter(Boolean).join(" "),
+    trouble === "token" || trouble === "access" || !!old || !state.brief || (!trouble && state.mode === "apple"));
 }
 
 function showEmpty() {
@@ -202,23 +262,24 @@ function showEmpty() {
   $("sections").replaceChildren();
 }
 
-function show(brief, timing, blob, offline) {
+function show(brief, timing, blob, trouble) {
   const isNew = !state.brief || state.brief.generated_at !== brief.generated_at || state.brief.spoken !== brief.spoken;
   const audioArrived = timing && (!state.timing || state.timing.brief_id !== timing.brief_id);
   const busy = isPlaying();
 
   if (!isNew && !audioArrived) {
-    setStatus(offline ? "No connection. This is the copy saved on this phone." : statusLine());
+    tell(trouble);
     scheduleRecheck();
     return;
   }
-  if (busy && !isNew && audioArrived && state.mode === "apple") {
-    // Keep the iPhone voice going; the natural voice is used next time Play is pressed.
-    state.pendingNatural = { timing, blob };
-    setStatus("The natural voice is ready. It starts the next time you press Play.");
+  if (busy) {
+    // Never cut off what is being read. The new one is used the next time Play is pressed.
+    state.pending = { brief, timing, blob };
+    setStatus(`${isNew ? "A newer brief" : "The natural voice"} is ready. It starts the next time you press Play.`);
     return;
   }
   stopAll();
+  state.pending = null;
   state.brief = brief;
   $("title").textContent = brief.title || "Your brief";
   const date = brief.date ? new Date(`${brief.date}T12:00:00`) : null;
@@ -227,8 +288,15 @@ function show(brief, timing, blob, offline) {
     : "";
   renderSections(brief.sections || []);
   useAudio(timing, blob);
-  setStatus(offline ? "No connection. This is the copy saved on this phone." : statusLine(), !offline && state.mode === "apple");
+  tell(trouble);
   scheduleRecheck();
+}
+
+function usePending() {
+  const p = state.pending;
+  if (!p) return;
+  state.pending = null;
+  show(p.brief, p.timing, p.blob, "");
 }
 
 function useAudio(timing, blob) {
@@ -266,7 +334,7 @@ function statusLine() {
 
 function scheduleRecheck() {
   clearTimeout(state.recheckTimer);
-  if (state.mode !== "apple" || state.rechecks >= RECHECK_LIMIT || document.hidden) return;
+  if ((state.mode !== "apple" && !daysOld(state.brief)) || state.rechecks >= RECHECK_LIMIT || document.hidden) return;
   state.recheckTimer = setTimeout(() => { state.rechecks += 1; load({ quiet: true }); }, RECHECK_MS);
 }
 
@@ -344,8 +412,8 @@ audio.addEventListener("timeupdate", () => {
   }
 });
 audio.addEventListener("play", () => setPlayingUi(true));
-audio.addEventListener("pause", () => setPlayingUi(false));
-audio.addEventListener("ended", () => { setPlayingUi(false); highlight(state.chunks.length); });
+audio.addEventListener("pause", () => { if (!state.notice) setPlayingUi(false); });
+audio.addEventListener("ended", () => { setPlayingUi(false); highlight(state.chunks.length); usePending(); });
 audio.addEventListener("error", () => {
   if (state.mode === "natural" && audio.getAttribute("src")) setStatus("The audio file wouldn't play. Tap the refresh button to download it again.", true);
 });
@@ -367,9 +435,11 @@ function speakFrom(index) {
     a.speaking = false;
     setPlayingUi(false);
     highlight(state.chunks.length);
+    usePending();
     return;
   }
-  const u = new SpeechSynthesisUtterance(state.chunks[index].text);
+  const old = index === 0 ? `${oldLine(state.brief)} ` : "";
+  const u = new SpeechSynthesisUtterance((old + state.chunks[index].text).trim());
   const v = pickVoice();
   if (v) u.voice = v;
   u.rate = store.rate;
@@ -383,13 +453,53 @@ function speakFrom(index) {
   speechSynthesis.speak(u);
 }
 
+// ---------------------------------------------------------------- old brief, said out loud
+
+// With your eyes on the road the line at the top doesn't help, so an old brief says so first.
+function sayOldFirst() {
+  // The phone only lets sound start right after a tap. Starting the audio now, and holding it,
+  // keeps it allowed to go on by itself when the notice is over.
+  audio.play().catch(() => {});
+  audio.pause();
+  const u = new SpeechSynthesisUtterance(oldLine(state.brief));
+  const v = pickVoice();
+  if (v) u.voice = v;
+  const go = () => {
+    if (state.notice !== u) return;
+    state.notice = null;
+    clearTimeout(timer);
+    startAudio();
+  };
+  const timer = setTimeout(go, 5000); // the voice never came: read the brief anyway
+  u.onend = go;
+  u.onerror = go;
+  state.notice = u;
+  setPlayingUi(true);
+  speechSynthesis.speak(u);
+}
+
+function dropNotice() {
+  if (!state.notice) return;
+  state.notice = null;
+  speechSynthesis.cancel();
+  setPlayingUi(false);
+}
+
+function startAudio() {
+  if (state.notice) { state.notice = null; speechSynthesis.cancel(); }
+  if (audio.ended) audio.currentTime = 0;
+  audio.play().catch(() => { setPlayingUi(false); setStatus("Tap Play again to start the audio.", true); });
+}
+
 // ---------------------------------------------------------------- controls
 
 function isPlaying() {
+  if (state.notice) return true;
   return state.mode === "natural" ? !audio.paused : state.apple.speaking && !state.apple.paused;
 }
 
 function stopAll() {
+  dropNotice();
   audio.pause();
   if (state.apple.speaking) {
     state.apple.speaking = false;
@@ -400,16 +510,11 @@ function stopAll() {
 }
 
 function play() {
-  if (state.pendingNatural && !isPlaying()) {
-    const { timing, blob } = state.pendingNatural;
-    state.pendingNatural = null;
-    stopAll();
-    useAudio(timing, blob);
-    setStatus("");
-  }
+  if (!isPlaying()) usePending();
   if (state.mode === "natural") {
-    if (audio.ended) audio.currentTime = 0;
-    audio.play().catch(() => setStatus("Tap Play again to start the audio.", true));
+    const fromTheStart = audio.ended || audio.currentTime < 0.5;
+    if (fromTheStart && oldLine(state.brief) && "speechSynthesis" in window) sayOldFirst();
+    else startAudio();
   } else if (state.mode === "apple") {
     const a = state.apple;
     if (a.speaking && a.paused) {
@@ -423,7 +528,8 @@ function play() {
 }
 
 function pause() {
-  if (state.mode === "natural") audio.pause();
+  if (state.notice) dropNotice();
+  else if (state.mode === "natural") audio.pause();
   else if (state.mode === "apple" && state.apple.speaking) {
     state.apple.paused = true;
     speechSynthesis.pause();
@@ -558,6 +664,7 @@ function openSettings() {
 }
 
 $("open-settings").addEventListener("click", openSettings);
+$("fix-token").addEventListener("click", openSettings);
 $("cancel").addEventListener("click", () => $("settings").close());
 $("forget").addEventListener("click", async () => {
   store.token = "";
