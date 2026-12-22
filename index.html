@@ -51,7 +51,11 @@
   </main>
 
   <footer class="deck" aria-label="Player">
-    <div class="bar" id="bar"><div class="fill" id="fill"></div></div>
+    <div class="jump">
+      <button type="button" class="chip speed" id="speed">1×</button>
+      <ul class="parts" id="parts" aria-label="Sections"></ul>
+    </div>
+    <div class="bar" id="bar"><div class="fill" id="fill"></div><div class="ticks" id="ticks" aria-hidden="true"></div></div>
     <div class="times"><span id="elapsed">0:00</span><span id="voice-label"></span><span id="total">0:00</span></div>
     <div class="keys">
       <button class="key" id="back" aria-label="Back 15 seconds">
@@ -83,7 +87,7 @@
         <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
       </label>
       <p class="hint">The token stays on this phone. On GitHub, make a fine-grained token that can only read <b>Contents</b> of the brief repository.</p>
-      <label>iPhone voice speed (only used while the natural voice isn't ready)
+      <label>iPhone voice speed (only used while the natural voice isn't ready, on top of the speed button)
         <input id="rate" type="range" min="0.8" max="1.4" step="0.05">
       </label>
       <fieldset class="spot">

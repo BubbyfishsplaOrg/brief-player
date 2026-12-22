@@ -11,6 +11,8 @@ const RECHECK_LIMIT = 20; // about 10 minutes of waiting for the audio
 const WAIT_TEXT_MS = 8000; // weak signal: give up and use the saved copy
 const WAIT_AUDIO_MS = 25000;
 const CHUNK_CHARS = 220; // must match tts/make_audio.py in the brief repo
+const SPEEDS = [1, 1.15, 1.3, 1.5];
+const PLACE_KEEPS_MS = 12 * 3600000; // pick up where you stopped on the same day, not tomorrow
 
 const ICONS = [
   { id: "scout", name: "Scout" },
@@ -36,6 +38,10 @@ const store = {
   set icon(v) { localStorage.setItem("icon", v); },
   get rate() { return parseFloat(localStorage.getItem("rate") || "1.05"); },
   set rate(v) { localStorage.setItem("rate", String(v)); },
+  get speed() { const v = parseFloat(localStorage.getItem("speed")); return SPEEDS.includes(v) ? v : 1; },
+  set speed(v) { localStorage.setItem("speed", String(v)); },
+  get place() { try { return JSON.parse(localStorage.getItem("place")) || null; } catch { return null; } },
+  set place(v) { v ? localStorage.setItem("place", JSON.stringify(v)) : localStorage.removeItem("place"); },
 };
 
 const state = {
@@ -313,6 +319,7 @@ function useAudio(timing, blob) {
     state.timing = timing;
     state.mode = "natural";
     state.chunks = timing.chunks.map((c) => ({ ...c }));
+    audio.playbackRate = audio.defaultPlaybackRate = store.speed;
   } else {
     state.timing = null;
     state.mode = state.brief && state.brief.spoken ? "apple" : "none";
@@ -326,7 +333,9 @@ function useAudio(timing, blob) {
   $("elapsed").textContent = state.mode === "natural" ? "0:00" : "";
   $("fill").style.width = "0%";
   renderReading();
+  renderParts();
   updateMediaSession();
+  goToPlace();
 }
 
 function statusLine() {
@@ -375,6 +384,98 @@ function renderReading() {
   $("reading-card").hidden = state.chunks.length === 0;
 }
 
+// ---------------------------------------------------------------- sections, speed, your place
+
+// Where School, Mail, News... start. Older briefs don't say, and then there are no buttons.
+function parts() {
+  const list = state.mode === "natural" && state.timing && state.timing.parts;
+  return Array.isArray(list) && list.length > 1 ? list.filter((p) => p && isFinite(p.start)) : [];
+}
+
+function currentPart(t = audio.currentTime) {
+  return parts().findLastIndex((p) => t + 0.05 >= p.start);
+}
+
+function renderParts() {
+  const row = $("parts");
+  row.replaceChildren();
+  $("ticks").replaceChildren();
+  parts().forEach((p, i) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = String(p.title || `Part ${i + 1}`);
+    b.addEventListener("click", () => { audio.currentTime = p.start; markPart(); play(); });
+    li.append(b);
+    row.append(li);
+    if (i && state.timing.duration) {
+      const tick = document.createElement("i");
+      tick.style.left = `${(p.start / state.timing.duration) * 100}%`;
+      $("ticks").append(tick);
+    }
+  });
+  markPart();
+}
+
+function markPart() {
+  const now = currentPart();
+  const row = $("parts");
+  [...row.querySelectorAll(".chip")].forEach((b, i) => {
+    if (i !== now) return b.removeAttribute("aria-current");
+    if (b.hasAttribute("aria-current")) return;
+    b.setAttribute("aria-current", "true");
+    row.scrollLeft = b.offsetLeft - row.offsetLeft - 60; // keep the section before it in view
+  });
+}
+
+// One press of Next skips the rest of the mail and starts the news. Without sections it moves on
+// by a few sentences, as before.
+function skip(step) {
+  const list = parts();
+  if (!list.length) {
+    const i = currentIndex();
+    const inside = state.mode === "natural" && state.chunks[i] && audio.currentTime - state.chunks[i].start > 2;
+    return jumpTo(step < 0 && inside ? i : i + step, isPlaying());
+  }
+  const now = Math.max(0, currentPart());
+  const inside = audio.currentTime - list[now].start > 2;
+  const to = step < 0 && inside ? now : Math.max(0, now + step);
+  if (to >= list.length) return;
+  audio.currentTime = list[to].start;
+  markPart();
+}
+
+function showSpeed() {
+  $("speed").textContent = `${store.speed}×`;
+  $("speed").setAttribute("aria-label", `Speed ${store.speed}. Tap to change.`);
+}
+
+$("speed").addEventListener("click", () => {
+  store.speed = SPEEDS[(SPEEDS.indexOf(store.speed) + 1) % SPEEDS.length];
+  audio.playbackRate = audio.defaultPlaybackRate = store.speed;
+  showSpeed();
+});
+showSpeed();
+
+function savePlace() {
+  if (state.mode !== "natural" || !state.timing) return;
+  const t = audio.currentTime;
+  store.place = t > 5 && t < state.timing.duration - 5 ? { id: state.timing.brief_id, t: Math.round(t), at: Date.now() } : null;
+}
+
+audio.addEventListener("pause", savePlace);
+audio.addEventListener("ended", () => { store.place = null; });
+
+function goToPlace() {
+  const p = store.place;
+  if (state.mode !== "natural" || !p || p.id !== state.timing.brief_id || Date.now() - p.at > PLACE_KEEPS_MS) return;
+  audio.currentTime = Math.max(0, p.t - 2); // two seconds back, to pick up the thread
+  $("elapsed").textContent = fmt(audio.currentTime);
+  $("fill").style.width = `${(audio.currentTime / state.timing.duration) * 100}%`;
+  markPart();
+}
+
 function highlight(i) {
   if (i === state.current) return;
   state.current = i;
@@ -410,6 +511,8 @@ audio.addEventListener("timeupdate", () => {
   let idx = -1;
   for (let i = 0; i < state.chunks.length; i++) if (t + 0.05 >= state.chunks[i].start) idx = i;
   highlight(idx);
+  markPart();
+  if (!audio.paused && Math.abs(t - (store.place ? store.place.t : 0)) >= 5) savePlace();
   if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && isFinite(d) && d > 0) {
     try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: audio.playbackRate }); } catch {}
   }
@@ -445,7 +548,7 @@ function speakFrom(index) {
   const u = new SpeechSynthesisUtterance((old + state.chunks[index].text).trim());
   const v = pickVoice();
   if (v) u.voice = v;
-  u.rate = store.rate;
+  u.rate = Math.min(2, store.rate * store.speed);
   u.onend = () => { if (a.utterance === u && a.speaking && !a.paused) speakFrom(index + 1); };
   u.onerror = () => { if (a.utterance === u) { a.speaking = false; setPlayingUi(false); } };
   a.utterance = u;
@@ -660,12 +763,8 @@ function currentIndex() {
 $("play").addEventListener("click", toggle);
 $("back").addEventListener("click", () => seekBy(-15));
 $("fwd").addEventListener("click", () => seekBy(15));
-$("prev").addEventListener("click", () => {
-  const i = currentIndex();
-  const atStart = state.mode === "natural" && state.chunks[i] && audio.currentTime - state.chunks[i].start > 2;
-  jumpTo(atStart ? i : i - 1, isPlaying());
-});
-$("next").addEventListener("click", () => jumpTo(currentIndex() + 1, isPlaying()));
+$("prev").addEventListener("click", () => skip(-1));
+$("next").addEventListener("click", () => skip(1));
 $("refresh").addEventListener("click", () => { state.rechecks = 0; load(); });
 
 function seekFromBar(ev) {
@@ -694,10 +793,12 @@ function updateMediaSession() {
   const set = (action, fn) => { try { navigator.mediaSession.setActionHandler(action, fn); } catch {} };
   set("play", play);
   set("pause", pause);
-  set("seekbackward", () => seekBy(-15));
-  set("seekforward", () => seekBy(15));
-  set("previoustrack", () => jumpTo(currentIndex() - 1, true));
-  set("nexttrack", () => jumpTo(currentIndex() + 1, true));
+  // The iPhone shows only one pair of buttons, so with sections the 15 second ones step aside.
+  const sections = parts().length > 0;
+  set("seekbackward", sections ? null : () => seekBy(-15));
+  set("seekforward", sections ? null : () => seekBy(15));
+  set("previoustrack", () => skip(-1));
+  set("nexttrack", () => skip(1));
   set("seekto", (d) => { if (state.mode === "natural" && d.seekTime != null) audio.currentTime = d.seekTime; });
 }
 
